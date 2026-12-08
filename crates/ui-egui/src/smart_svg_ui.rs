@@ -257,7 +257,7 @@ fn params(svg: bool, embedded: bool, app_name: &'static str) -> Vec<Param> {
             let text = if editor == Editor::Internal && embedded {
                 format!("{app_name} ({})", tr("internal editor"))
             } else {
-                tr(label).into_owned()
+                tr(label).to_owned()
             };
             (id.to_owned(), Label::from(text))
         })
@@ -286,7 +286,7 @@ fn params(svg: bool, embedded: bool, app_name: &'static str) -> Vec<Param> {
         } else {
             "Save to the opened original-format file. Each saved change becomes one undo step in PhotoCraft."
         })
-        .into_owned()
+        .to_owned()
     };
     rows.push(Param::read_only_text("savedNote", Label::Empty, Label::from(saved)).full_width());
     rows.push(
