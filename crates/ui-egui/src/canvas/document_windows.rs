@@ -555,7 +555,7 @@ pub fn extra_windows(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
             if let Some(pressed) = pressed {
                 ui.ctx().data_mut(|d| d.insert_temp(invert_key, pressed));
             }
-            if let Some(bar) = window_title_bar(ui, bar_title.clone()) {
+            if let Some(bar) = window_title_bar(ui, bar_title.clone(), app.host.embedded) {
                 if bar.close {
                     cx.request_close();
                 }
@@ -951,7 +951,7 @@ fn frontmost_visible(app: &PhotocraftApp, ctx: &egui::Context, minimized: u64) -
 /// body there (#16415); without it the window could not be moved, minimized, maximized or closed. With the system's
 /// frame the OS draws the bar, and where OS windows are unavailable the fallback layer has its own title row, so
 /// nothing is drawn then. Returns the bar's rect and whether its Close was clicked, or `None` with no bar.
-fn window_title_bar(ui: &mut egui::Ui, title: Title) -> Option<ShownBar> {
+fn window_title_bar(ui: &mut egui::Ui, title: Title, embedded: bool) -> Option<ShownBar> {
     let host = WindowHost::of(ui.ctx());
     if !host.viewports_available() || matches!(host.frame(), Frame::Native) {
         return None;
@@ -960,7 +960,9 @@ fn window_title_bar(ui: &mut egui::Ui, title: Title) -> Option<ShownBar> {
         ui,
         title,
         |ui, _| {
-            crate::panels::brand::mark().show(ui);
+            if !embedded {
+                crate::panels::brand::mark().show(ui);
+            }
         },
         |_, _| {},
     );

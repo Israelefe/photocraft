@@ -208,7 +208,7 @@ fn documents(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
     app.dock_drop_rect = Some(Rect::from_min_size(area.min, egui::vec2(area.width(), DOCK_BAND.min(area.height()))));
     // Files opening in the background (#210) have tabs before they have documents.
     let opening = !app.jobs.opens.is_empty();
-    let has_tabs = opening || app.ui.document_windows.docked.iter().any(|group| !group.documents.is_empty());
+    let has_tabs = !app.host.hide_document_tabs && (opening || app.ui.document_windows.docked.iter().any(|group| !group.documents.is_empty()));
     // The tabs region and the document run one after the other inside `show`, each with the app to itself.
     let out = {
         let shared = RefCell::new(&mut *app);
@@ -219,7 +219,7 @@ fn documents(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
         panel.show(ui, |ui, cx| document(&mut shared.borrow_mut(), ui, cx.rect))
     };
     // Auto Show the Home Screen off: double-clicking the empty workspace shows File › Open, as in Photoshop (#5367).
-    if out.empty_double && app.session.documents().is_empty() && app.jobs.opens.is_empty() {
+    if !app.host.disable_home_screen && out.empty_double && app.session.documents().is_empty() && app.jobs.opens.is_empty() {
         let _ = app.open_dialog_file();
     }
 }

@@ -1146,9 +1146,20 @@ pub fn mono(size: f32) -> FontId {
 
 /// Apply a theme to egui's global style and publish its tokens.
 pub fn apply(ctx: &egui::Context, theme: &AppTheme) {
+    apply_inner(ctx, theme, true);
+}
+
+/// Apply a host-pinned theme without overwriting the parent window's `egui::ThemePreference`.
+pub fn apply_embedded(ctx: &egui::Context, theme: &AppTheme) {
+    apply_inner(ctx, theme, false);
+}
+
+fn apply_inner(ctx: &egui::Context, theme: &AppTheme, reset_system_theme: bool) {
     // Keep native windows at SystemDefault so macOS continues reporting OS appearance changes,
     // including when an integration or restored egui state pinned its own theme preference.
-    ctx.set_theme(egui::ThemePreference::System);
+    if reset_system_theme {
+        ctx.set_theme(egui::ThemePreference::System);
+    }
     let t = theme.tokens();
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("photocraft-theme"), t));
     let mut v = if t.dark() { Visuals::dark() } else { Visuals::light() };

@@ -22,6 +22,8 @@ pub(crate) struct MenuFacts<'a> {
     language: &'static str,
     /// The keymap's overrides and catalog generations: the rows show its chords.
     keymap: (u64, u64),
+    /// Host embedding profile revision.
+    host_rev: u64,
     rules: RuleFacts<'a>,
     prefs: PrefFacts<'a>,
     shown: ShownFacts<'a>,
@@ -167,6 +169,7 @@ impl<'a> MenuFacts<'a> {
         MenuFacts {
             language: crate::i18n::current().code(),
             keymap: app.framework.keymap_inputs(),
+            host_rev: app.host.revision,
             rules: RuleFacts::of(app),
             prefs: PrefFacts {
                 language: &prefs.interface.language,

@@ -37,10 +37,10 @@ fn kind_icon(content: &LayerContent) -> &'static str {
     match content {
         LayerContent::Adjustment(_) => "adjustments",
         LayerContent::Group(_) => "folder",
-        LayerContent::Fill(_) => "paint-bucket",
-        LayerContent::Text(_) => "type",
+        LayerContent::Fill(_) => "paint_bucket",
+        LayerContent::Text(_) => "text",
         LayerContent::Shape(_) => "vector-shape",
-        LayerContent::Smart(_) => "app-window",
+        LayerContent::Smart(_) => "app_window",
         LayerContent::Raster(_) => "image",
     }
 }

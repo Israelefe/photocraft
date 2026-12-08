@@ -121,9 +121,9 @@ pub struct Framework {
     /// The runtime's keymap overrides. The runtime rebuilds its keymap when the `Arc` changes, so
     /// it is replaced only when the bindings it carries change.
     overrides: Arc<Overrides>,
-    /// What `overrides` was built from: the preferences' catalog revision, the catalog's generation and whether the
-    /// legacy channel keys applied ([`legacy_channel_keys_on`](crate::shortcut_dispatch::legacy_channel_keys_on)).
-    overrides_key: Option<(u64, u64, bool)>,
+    /// What `overrides` was built from: the preferences' catalog revision, the catalog's generation,
+    /// whether the legacy channel keys applied, and the host profile revision.
+    overrides_key: Option<(u64, u64, bool, u64)>,
     /// Advances each time `overrides` is replaced.
     overrides_generation: u64,
     /// The app's command catalog, built from `catalog_rows`.
@@ -291,7 +291,7 @@ fn app_sizes() -> &'static Arc<AppSizes> {
 
 /// The root values PhotoCraft gives the runtime before the theme, mode, scale and direction: the
 /// contrast, size and sizes a theme's tokens resolve under.
-fn base_root() -> RootEnv {
+pub(crate) fn base_root() -> RootEnv {
     let mut root = RootEnv::new();
     root.sizes = Arc::clone(app_sizes());
     // Photoshop's Tab hides the panels, Shift+Tab all but the tools, over the canvas.
@@ -315,9 +315,9 @@ impl Default for Framework {
     }
 }
 
-fn build_host(sections: &Arc<PrefSections>, lang: &str, files: Option<&Arc<dyn Files>>) -> Host {
+fn build_host(sections: &Arc<PrefSections>, lang: &str, app_name: &'static str, files: Option<&Arc<dyn Files>>) -> Host {
     let i18n = i18n::framework_i18n();
-    let mut builder = Host::builder(AppInfo { id: "photocraft", name: "PhotoCraft", version: env!("CARGO_PKG_VERSION") })
+    let mut builder = Host::builder(AppInfo { id: "photocraft", name: app_name, version: env!("CARGO_PKG_VERSION") })
         .i18n(Arc::clone(i18n))
         .settings(Arc::clone(sections) as Arc<dyn SectionStore>)
         .jobs(craft::host::default_jobs());
@@ -344,7 +344,7 @@ impl Framework {
         Framework {
             #[cfg(test)]
             test_body: None,
-            host: Arc::new(build_host(&sections, lang, files.as_ref())),
+            host: Arc::new(build_host(&sections, lang, "PhotoCraft", files.as_ref())),
             sections,
             lang,
             dialogs: DialogHost::new(),
@@ -396,23 +396,37 @@ impl Framework {
         session: &mut Session,
         ctx: &egui::Context,
         theme: &AppTheme,
+        host_profile: &crate::host::HostProfile,
         gate: craft::ui::runtime::commands::CommandGate,
         latched: craft::keymap::Mods,
     ) -> FrameInput {
         self.sections.sync(session);
         let lang = i18n::current().code();
-        if lang != self.lang {
+        if lang != self.lang || self.host.app().name != host_profile.app_name {
             self.lang = lang;
-            self.host = Arc::new(build_host(&self.sections, lang, self.files.as_ref()));
+            self.host = Arc::new(build_host(&self.sections, lang, host_profile.app_name, self.files.as_ref()));
         }
         let rtl = i18n::framework_i18n().from_code(lang).is_some_and(|l| i18n::framework_i18n().rtl(l));
+        let mut base = base_root();
+        if let Some(sizes) = host_profile.theme_override.as_ref().and_then(|t| t.sizes.as_ref()) {
+            base.sizes = Arc::clone(sizes);
+        }
+        if host_profile.embedded {
+            base.values.set(craft::ui::text::NumberLook::Inline);
+            base.values.set(craft::ui::sections::QuietTitleRow::Text);
+        }
         let root = match theme.library() {
-            Some(def) => base_root().library_theme(Arc::clone(def)),
-            None => base_root().theme(theme.id().clone()),
+            Some(def) => base.library_theme(Arc::clone(def)),
+            None => base.theme(theme.id().clone()),
+        };
+        let scale = if host_profile.own_display_scale {
+            1.0
+        } else {
+            crate::prefs_ui::interface_zoom(session.prefs().interface.ui_scale, ctx)
         };
         let mut root = root
             .mode(if theme.is_dark() { ModeChoice::Dark } else { ModeChoice::Light })
-            .scale(Scale::new(crate::prefs_ui::interface_zoom(session.prefs().interface.ui_scale, ctx)))
+            .scale(Scale::new(scale))
             .direction(if rtl { Direction::Rtl } else { Direction::Ltr })
             .density(suite_size(session.prefs().interface.density));
         // Read each frame, so a preference change shows at once.
@@ -606,7 +620,7 @@ impl Framework {
     /// (Window › Color, Select › Modify › Feather) until those are a framework `CommandSet`. The
     /// held `Arc` is replaced only when the bindings differ, so the runtime rebuilds its keymap
     /// only on a change.
-    fn set_overrides(&mut self, key: (u64, u64, bool), mut overrides: Overrides) {
+    fn set_overrides(&mut self, key: (u64, u64, bool, u64), mut overrides: Overrides) {
         self.overrides_key = Some(key);
         for command in [NavCommand::NextPane, NavCommand::PreviousPane] {
             overrides.insert(CommandRef::from(command).key(), Vec::new());
@@ -766,12 +780,13 @@ impl PhotocraftApp {
                 self.framework.set_catalog(actions_rev, actions, rows);
             }
         }
-        let overrides_key = (self.session.prefs.catalog_rev(), self.framework.catalog_generation, crate::shortcut_dispatch::legacy_channel_keys_on(self));
+        let overrides_key =
+            (self.session.prefs.catalog_rev(), self.framework.catalog_generation, crate::shortcut_dispatch::legacy_channel_keys_on(self), self.host.revision);
         if self.framework.overrides_key != Some(overrides_key) {
             let overrides = crate::shortcut_dispatch::overrides(self, &self.framework.catalog_rows);
             self.framework.set_overrides(overrides_key, overrides);
         }
-        if self.framework.sync_theme(&mut self.session) {
+        if self.host.theme_override.is_none() && self.framework.sync_theme(&mut self.session) {
             crate::prefs_ui::show_selected_theme(self, ctx);
         }
         let mut held = std::mem::take(&mut self.framework.held_states);
@@ -785,7 +800,7 @@ impl PhotocraftApp {
             self.framework.fired.extend(output.fired);
             self.framework.delivered.extend(output.delivered);
             self.framework.refused |= output.refused;
-            self.framework.frame_input(&mut self.session, ctx, &self.ui.theme, gate, latched)
+            self.framework.frame_input(&mut self.session, ctx, &self.ui.theme, &self.host, gate, latched)
         });
     }
 

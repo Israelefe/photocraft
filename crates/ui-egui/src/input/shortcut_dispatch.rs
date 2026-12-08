@@ -494,6 +494,25 @@ pub(crate) fn overrides(app: &PhotocraftApp, rows: &[CommandDef]) -> Overrides {
         }
     }
     legacy_channel_keys(app, rows, &taken, &mut overrides);
+    if !app.host.blocked_commands.is_empty() || !app.host.blocked_prefixes.is_empty() {
+        for row in rows {
+            if app.host.is_command_blocked(row.command.id.as_str()) {
+                overrides.insert(row.command.id.as_str(), Vec::new());
+            }
+        }
+        for (id, bridged) in RUNTIME_COMMANDS {
+            if app.host.is_command_blocked(id) {
+                overrides.insert(bridged.command().key(), Vec::new());
+            }
+        }
+        for tool in Tool::ALL {
+            let saved = crate::tool_shortcuts::id(tool);
+            if app.host.is_command_blocked(&saved) {
+                overrides.insert(saved.as_str(), Vec::new());
+                overrides.insert(CommandRef::from(crate::panels::tool_commands::command_of(tool)).key(), Vec::new());
+            }
+        }
+    }
     overrides
 }
 
@@ -758,12 +777,18 @@ pub(crate) fn run_fired(app: &mut PhotocraftApp, ctx: &egui::Context, fired: &[F
         // The chrome toggles come back as the framework's command; the canvas runs its view commands itself.
         // The Swatches and Workspace commands run through their sets' handlers (`run_pressed`).
         if let Some((id, bridged)) = bridge_of(&f.command).filter(|(_, bridged)| !matches!(bridged, Bridged::Swatches(_) | Bridged::Workspace(_))) {
+            if app.host.is_command_blocked(id) {
+                continue;
+            }
             if matches!(bridged, Bridged::Chrome(_) | Bridged::Edit(_) | Bridged::Stack(_)) && f.phase == FirePhase::Press {
                 dispatch(app, ctx, id);
             }
             continue;
         }
         let id = f.command.id.as_str();
+        if app.host.is_command_blocked(id) {
+            continue;
+        }
         if id == crate::tool_shortcuts::PREVIEW_MODE {
             crate::tool_shortcuts::preview_mode_key(app, f.phase);
             continue;
@@ -863,7 +888,15 @@ fn held_by_perspective_crop(app: &PhotocraftApp, f: &Fired) -> bool {
 /// toolbar layout's order across slots (Edit › Toolbar); the rail's last-used memory is `app.ui.group_tools`, with the group's index among the letters as
 /// the slot. `plain` is a letter press with no Shift step: only those spring (#2672). `at` is the press's input time.
 fn pick_tool(app: &mut PhotocraftApp, letter: char, step: PickStep, plain: bool, at: f64) {
-    let mut group: Vec<Tool> = Tool::ALL.iter().copied().filter(|t| t.key() == letter && crate::tool_shortcuts::uses_default(app, *t)).collect();
+    let mut group: Vec<Tool> = Tool::ALL
+        .iter()
+        .copied()
+        .filter(|t| {
+            t.key() == letter
+                && crate::tool_shortcuts::uses_default(app, *t)
+                && !app.host.is_command_blocked(&crate::tool_shortcuts::id(*t))
+        })
+        .collect();
     let order = crate::panels::toolbar::layout_order(&app.session.prefs().toolbar);
     group.sort_by_key(|t| order.iter().position(|x| x == t).unwrap_or(usize::MAX));
     let tools: Vec<RailTool<Tool>> = group.iter().map(|t| RailTool::new(*t, crate::panels::tool_commands::command_of(*t))).collect();

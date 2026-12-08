@@ -50,13 +50,14 @@ pub(crate) fn open(app: &mut PhotocraftApp) -> DialogId {
     let (print, screen) = (usable(units.print_resolution), usable(units.screen_resolution));
     let profiles = profiles(app);
     let custom = custom_pixel_aspects(app);
+    let app_name = app.host.app_name;
     let dialog = HostedNewDocument::new(app.ctx(), options, move |options| {
         let mut dialog = NewDocumentDialog::new(Bind::bound(options))
             .background_color(background)
             .profiles(profiles.clone())
             .unmanaged_profile(UNMANAGED)
             .custom_pixel_aspects(custom.clone())
-            .app_name("PhotoCraft")
+            .app_name(app_name)
             .remember(WINDOW);
         if let Some(size) = clipboard {
             dialog = dialog.clipboard(size);

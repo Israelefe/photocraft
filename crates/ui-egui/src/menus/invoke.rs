@@ -72,6 +72,9 @@ fn keeps_box_drag(id: &str) -> bool {
 
 /// Run a command id from any source (menu, shortcut, palette, automation).
 pub fn invoke(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, params: Value) -> Result<Value, String> {
+    if app.host.is_command_blocked(id) {
+        return Ok(Value::Null);
+    }
     if crate::perspective_crop_ui::blocks_menu(app, id) {
         return Err(tl!("This command is unavailable while a Perspective Crop is pending.").into());
     }
@@ -156,9 +159,9 @@ fn frame_convert_dialog(app: &mut PhotocraftApp, id: &str) -> Result<Value, Stri
     fields.set("width", FieldValue::Number(w.clamp(*FRAME_SIZE.start(), *FRAME_SIZE.end())));
     fields.set("height", FieldValue::Number(h.clamp(*FRAME_SIZE.start(), *FRAME_SIZE.end())));
     let rows = frame_convert_rows(&Env::of_root(app.ctx()).units(), (w, h), ppi);
-    let (key, title) = (id.to_owned(), Label::from(tl!("Add Frame to Layer")));
+    let (key, title, app_name) = (id.to_owned(), Label::from(tl!("Add Frame to Layer")), app.host.app_name);
     let dialog = crate::dialogs::params::open_param_unsaved(app, id, fields, Value::Null, move |fields| {
-        ParamDialog::command(key.clone(), title.clone(), rows.clone()).values(Bind::bound(fields)).layout(ParamLayout::Stacked).alert_title(tl!("PhotoCraft"))
+        ParamDialog::command(key.clone(), title.clone(), rows.clone()).values(Bind::bound(fields)).layout(ParamLayout::Stacked).alert_title(tl!(app_name))
     });
     Ok(dialog_reply(dialog))
 }

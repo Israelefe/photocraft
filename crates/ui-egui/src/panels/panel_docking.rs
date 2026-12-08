@@ -81,6 +81,9 @@ pub(crate) fn is_front(app: &PhotocraftApp, id: &str) -> bool {
 /// closes its flyout instead, and stays in the layout. Returns whether the panel shows.
 pub(crate) fn show_panel(app: &mut PhotocraftApp, id: &str, show: Option<bool>) -> Result<bool, String> {
     let panel = registry::normalize(id).ok_or_else(|| format!("`{id}` is not a registered panel"))?;
+    if app.host.is_panel_hidden(panel) {
+        return Ok(false);
+    }
     let owned = panel.to_owned();
     let show = show.unwrap_or_else(|| !is_front(app, panel));
     if app.ui.docking.layout().opens_in_flyout(&owned) {
@@ -384,7 +387,15 @@ pub(crate) fn show(app: &mut PhotocraftApp, ui: &mut egui::Ui, panels_hidden: bo
         && matches!(layout.place(&TOOLBAR.to_owned()), Some(PanelPlace::Dock { ref path, column: 0, .. })
             if matches!(layout.root.as_ref().and_then(|root| node_at(root, path)),
                 Some(Node::Dock { side: DockEdge::Start, columns, .. }) if columns.len() == 2));
-    let config = DockConfig::default().group_order_items(true).native_windows(cfg!(not(target_arch = "wasm32")));
+    let mut config = DockConfig::default().group_order_items(true).native_windows(cfg!(not(target_arch = "wasm32")));
+    if app.host.embedded {
+        config = config
+            .column_cards(craft::ui::docking::ColumnCards::All)
+            .tab_look(craft::ui::tabs::PanelTabLook::Pill)
+            .panel_menu_icon(IconId::new("more"))
+            .wheel_selects_tabs(true)
+            .floating_rounded_body(true);
+    }
     let output: DockAreaOutput<String> = {
         let mut panels = Panels { app: &mut *app };
         let mut area = DockArea::new(tl!("Panels").to_string(), Bind::given(workspace), &*specs, &mut panels, config);

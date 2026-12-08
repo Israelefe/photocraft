@@ -46,6 +46,9 @@ impl PhotocraftApp {
     /// draws no tool strip, options bar, status bar or docks under Home, and the canvas area
     /// draws Home itself; both ask here so they cannot disagree.
     pub(crate) fn home_screen_up(&mut self) -> bool {
+        if self.host.disable_home_screen {
+            return false;
+        }
         let opening = !self.jobs.opens.is_empty();
         let n = self.session.documents().len();
         !opening && self.ui.chrome.shows_home(n, self.session.prefs().general.auto_show_home_screen)
@@ -96,14 +99,18 @@ impl PhotocraftApp {
         type_tool::end_if_left(self);
         transform_tool::end_if_left(self);
         prefs_ui::tick(self, ctx, std::time::Instant::now());
-        updates_ui::tick(self);
+        if !self.host.embedded {
+            updates_ui::tick(self);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         crate::text::installed_fonts::tick(self, ctx);
         monitor_status::poll_frame(self, ctx, frame);
         // Control requests and persisted preferences can change the language in this frame.
         i18n::sync_context(ctx, &self.session.prefs().interface.language);
         // The runtime's close path, which asks PhotoCraft when the window was asked to close.
-        craft::ui::shell::embed::logic(ctx, || discard_ui::close_decision(self));
+        if !self.host.embedded {
+            craft::ui::shell::embed::logic(ctx, || discard_ui::close_decision(self));
+        }
         // A component refused its input (a zoom field turning a Tab or Alt away, a dialog field):
         // the alert plays once per frame, whatever the number of refusals.
         if std::mem::take(&mut self.framework.refused)
@@ -242,8 +249,13 @@ impl PhotocraftApp {
             }
         }
         // The body is the dock layout whose canvas panel draws the document area, or Home.
-        AppShell::new(WindowKey::main())
-            .window_title(window_title)
+        let shell = if self.host.embedded {
+            AppShell::embedded(WindowKey::main())
+        } else {
+            AppShell::new(WindowKey::main()).window_title(window_title)
+        };
+        shell
+            .document_tabs(!self.host.hide_document_tabs)
             .screen_mode(Bind::bound(&mut mode))
             .title_bar_if(menu_bar, |app| Some(panels::region_versions::title_bar(app)), |ui, _cx, app| panels::title_bar(app, ui))
             .options_bar(options_bar && !home, |app| Some(panels::region_versions::options_bar(app)), |ui, _cx, app| panels::options_bar(app, ui))
@@ -271,7 +283,9 @@ impl PhotocraftApp {
         // Over the window: the background job and update dialogs before the host runs, then every
         // hosted dialog, then the other OS windows' contents.
         jobs_ui::dialog(self, ui);
-        updates_ui::show(self, &ctx);
+        if !self.host.embedded {
+            updates_ui::show(self, &ctx);
+        }
         // The Keyboard Shortcuts dialog draws while its session is open.
         prefs_ui::show_shortcuts(self, ui);
         crate::dialogs::run(self, ui);

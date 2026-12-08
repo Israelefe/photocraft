@@ -141,8 +141,13 @@ pub(super) fn sync_tooltips(app: &PhotocraftApp, ctx: &egui::Context) {
 /// slot the suite can't resolve, shown as the mode's default, resolves again only when
 /// `Framework::sync_theme` reports a change.
 pub(crate) fn sync_appearance(app: &mut PhotocraftApp, ctx: &egui::Context) {
+    if app.host.theme_override.is_some() {
+        return;
+    }
     // A restored or embedding-supplied pin must not suppress native appearance events.
-    ctx.set_theme(egui::ThemePreference::System);
+    if !app.host.own_display_scale {
+        ctx.set_theme(egui::ThemePreference::System);
+    }
     // The native service also covers Wayland sessions where winit has no system theme.
     let (slot, dark) = selected_slot(&app.session.prefs().interface, system_theme(app, ctx));
     let shown = &app.ui.theme;

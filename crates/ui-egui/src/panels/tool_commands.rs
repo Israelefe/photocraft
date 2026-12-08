@@ -19,7 +19,7 @@ pub(crate) enum ToolCommand {
     Move,
     #[command(label = "Artboard Tool", icon = "artboard", kind = "tool", group = "V", default = "V", alias = "tools.select.artboard")]
     Artboard,
-    #[command(label = "Rectangular Marquee Tool", icon = "square-dashed", kind = "tool", group = "M", default = "M", alias = "tools.select.rectMarquee")]
+    #[command(label = "Rectangular Marquee Tool", icon = "marquee_rect", kind = "tool", group = "M", default = "M", alias = "tools.select.rectMarquee")]
     RectMarquee,
     #[command(label = "Elliptical Marquee Tool", icon = "ellipse_dashed", kind = "tool", group = "M", default = "M", alias = "tools.select.ellipseMarquee")]
     EllipseMarquee,
@@ -41,7 +41,7 @@ pub(crate) enum ToolCommand {
     Crop,
     #[command(label = "Perspective Crop Tool", icon = "perspective_crop", kind = "tool", group = "C", default = "C", alias = "tools.select.perspectiveCrop")]
     PerspectiveCrop,
-    #[command(label = "Eyedropper Tool", icon = "pipette", kind = "tool", group = "I", default = "I", alias = "tools.select.eyedropper")]
+    #[command(label = "Eyedropper Tool", icon = "eyedropper", kind = "tool", group = "I", default = "I", alias = "tools.select.eyedropper")]
     Eyedropper,
     #[command(label = "Color Sampler Tool", icon = "sampler", kind = "tool", group = "I", default = "I", alias = "tools.select.colorSampler")]
     ColorSampler,
@@ -65,11 +65,11 @@ pub(crate) enum ToolCommand {
     BackgroundEraser,
     #[command(label = "Magic Eraser Tool", icon = "eraser_magic", kind = "tool", group = "E", default = "E", alias = "tools.select.magicEraser")]
     MagicEraser,
-    #[command(label = "Gradient Tool", icon = "gradient-tool", kind = "tool", group = "G", default = "G", alias = "tools.select.gradient")]
+    #[command(label = "Gradient Tool", icon = "gradient", kind = "tool", group = "G", default = "G", alias = "tools.select.gradient")]
     Gradient,
     #[command(label = "Paint Bucket Tool", icon = "paint_bucket", kind = "tool", group = "G", default = "G", alias = "tools.select.paintBucket")]
     PaintBucket,
-    #[command(label = "Horizontal Type Tool", icon = "type", kind = "tool", group = "T", default = "T", alias = "tools.select.type")]
+    #[command(label = "Horizontal Type Tool", icon = "text", kind = "tool", group = "T", default = "T", alias = "tools.select.type")]
     Type,
     #[command(label = "Vertical Type Tool", icon = "type-vertical", kind = "tool", group = "T", default = "T", alias = "tools.select.verticalType")]
     VerticalType,
@@ -128,7 +128,7 @@ pub(crate) enum ToolCommand {
     QuickSelection,
     #[command(
         label = "Object Selection Tool",
-        icon = "square-dashed-mouse-pointer",
+        icon = "object_select",
         kind = "tool",
         group = "W",
         default = "W",
@@ -151,7 +151,7 @@ pub(crate) enum ToolCommand {
     PathSelection,
     #[command(label = "Direct Selection Tool", icon = "direct_select", kind = "tool", group = "A", default = "A", alias = "tools.select.directSelection")]
     DirectSelection,
-    #[command(label = "Rectangle Tool", icon = "rectangle-horizontal", kind = "tool", group = "U", default = "U", alias = "tools.select.rectangle")]
+    #[command(label = "Rectangle Tool", icon = "rectangle", kind = "tool", group = "U", default = "U", alias = "tools.select.rectangle")]
     Rectangle,
     #[command(label = "Ellipse Tool", icon = "circle", kind = "tool", group = "U", default = "U", alias = "tools.select.ellipseShape")]
     EllipseShape,

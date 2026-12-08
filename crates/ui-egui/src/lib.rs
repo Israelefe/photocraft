@@ -38,6 +38,7 @@ pub mod file_open;
 pub mod frame_stages;
 pub mod gpu_memo;
 pub mod gpu_status;
+pub mod host;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod gpu_tests {
     mod full_res_preview;
@@ -88,6 +89,7 @@ pub use craft::window::{
 #[cfg(target_arch = "wasm32")]
 pub use file_dialog::{FileDialogAnswer, FileDialogFn, FileDialogReply, FileDialogRequest};
 pub use file_open::OsEvent;
+pub use host::{HostProfile, HostTheme};
 pub use state::{Tool, UiState};
 
 #[cfg(test)]
@@ -774,6 +776,8 @@ pub struct PhotocraftApp {
     last_frame_start_ms: f64,
     /// Background job bookkeeping: opening tabs, control replies waiting on a job.
     pub jobs: jobs_ui::JobsUi,
+    /// Optional host embedding profile (defaults to standalone PhotoCraft).
+    pub host: host::HostProfile,
     #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
     live_tokens: theme::live::LiveTokens,
 }

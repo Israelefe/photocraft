@@ -244,15 +244,23 @@ fn editor_from(id: Option<&str>) -> Editor {
 
 /// The dialog's rows. The internal editor is offered only for SVG, and Illustrator only where
 /// the desktop shell discovers installations (Windows and macOS).
-fn params(svg: bool) -> Vec<Param> {
+fn params(svg: bool, embedded: bool, app_name: &'static str) -> Vec<Param> {
     let options = CHOICES
         .iter()
         .filter(|(editor, ..)| match editor {
+            Editor::VectorCraft => !embedded,
             Editor::Illustrator => cfg!(any(windows, target_os = "macos")),
             Editor::Internal => svg,
             _ => true,
         })
-        .map(|&(_, id, label)| (id.to_owned(), Label::from(tr(label))))
+        .map(|&(editor, id, label)| {
+            let text = if editor == Editor::Internal && embedded {
+                format!("{app_name} ({})", tr("internal editor"))
+            } else {
+                tr(label).into_owned()
+            };
+            (id.to_owned(), Label::from(text))
+        })
         .collect();
     let choose = tr(if svg { "Choose the application used to edit this SVG:" } else { "Choose the application used to edit this vector:" });
     let mut rows = vec![Param::read_only_text("choose", Label::Empty, Label::from(choose)).full_width()];
@@ -260,16 +268,26 @@ fn params(svg: bool) -> Vec<Param> {
         let note = "AI/PDF/EPS files keep their original format. Unsupported features may change when saved. Original contents remain available through Undo.";
         rows.push(Param::read_only_text("nativeNote", Label::Empty, Label::from(tr(note))).full_width());
     }
-    rows.push(Param::new("editor", Label::from(tr("Editor")), ParamKind::radio(options, Some("vectorCraft".to_owned()))));
+    let default_editor = if embedded { if svg { "internal" } else { "program" } } else { "vectorCraft" };
+    rows.push(Param::new("editor", Label::from(tr("Editor")), ParamKind::radio(options, Some(default_editor.to_owned()))));
     let extensions: &[&str] = if cfg!(windows) { &["exe"] } else { &[] };
     rows.push(
         Param::new("program", Label::from(tr("Executable")), ParamKind::text("")).browse(PathKind::open_file(extensions)).visible_when("editor", "program"),
     );
-    let saved = tr(if svg {
-        "Save to the opened SVG file. Each saved change becomes one undo step in PhotoCraft."
+    let saved = if embedded {
+        if svg {
+            format!("Save to the opened SVG file. Each saved change becomes one undo step in {app_name}.")
+        } else {
+            format!("Save to the opened original-format file. Each saved change becomes one undo step in {app_name}.")
+        }
     } else {
-        "Save to the opened original-format file. Each saved change becomes one undo step in PhotoCraft."
-    });
+        tr(if svg {
+            "Save to the opened SVG file. Each saved change becomes one undo step in PhotoCraft."
+        } else {
+            "Save to the opened original-format file. Each saved change becomes one undo step in PhotoCraft."
+        })
+        .into_owned()
+    };
     rows.push(Param::read_only_text("savedNote", Label::Empty, Label::from(saved)).full_width());
     rows.push(
         Param::read_only_text("waitNote", Label::Empty, Label::from(tr("Updates wait while another document or an editing dialog is active."))).full_width(),
@@ -279,12 +297,17 @@ fn params(svg: bool) -> Vec<Param> {
 
 /// The editor-choice dialog over `pending`'s choice. "Stop syncing" is offered while an editor
 /// session for the same contents runs (`running`).
-fn dialog(ctx: &egui::Context, pending: &Pending, running: bool) -> HostedParamDialog {
+fn dialog(ctx: &egui::Context, pending: &Pending, running: bool, embedded: bool, app_name: &'static str) -> HostedParamDialog {
     let svg = pending.target.extension == "svg";
-    let fields = DialogFields::from_pairs([("editor", editor_id(pending.editor).to_owned()), ("program", pending.program.clone().unwrap_or_default())]);
+    let initial_editor = if embedded && pending.editor == Editor::VectorCraft {
+        if svg { "internal" } else { "program" }
+    } else {
+        editor_id(pending.editor)
+    };
+    let fields = DialogFields::from_pairs([("editor", initial_editor.to_owned()), ("program", pending.program.clone().unwrap_or_default())]);
     HostedParamDialog::new(ctx, KEY, fields, move |fields| {
         let title = tr(if svg { "Edit SVG Smart Object" } else { "Edit Vector Smart Object" });
-        let dialog = ParamDialog::new(KEY, Label::from(title), params(svg)).values(Bind::bound(fields));
+        let dialog = ParamDialog::new(KEY, Label::from(title), params(svg, embedded, app_name)).values(Bind::bound(fields));
         if running {
             dialog.extra_buttons(vec![(STOP_SYNC.to_owned(), FooterButton::new(tr("Stop syncing this Smart Object"), DialogRole::Other).stays_open(true))])
         } else {
@@ -307,7 +330,7 @@ pub(crate) fn host(app: &mut PhotocraftApp, ctx: &egui::Context) {
     let open = app.smart_svg.dialog.filter(|id| app.framework.dialogs.stack().ids().any(|shown| shown == *id));
     match (app.smart_svg.pending.as_ref(), open) {
         (Some(pending), None) => {
-            let dialog = dialog(ctx, pending, session_running(app, pending));
+            let dialog = dialog(ctx, pending, session_running(app, pending), app.host.embedded, app.host.app_name);
             app.smart_svg.dialog = app.framework.dialogs.open_unless_open(dialog).ok();
         }
         (None, Some(id)) => {

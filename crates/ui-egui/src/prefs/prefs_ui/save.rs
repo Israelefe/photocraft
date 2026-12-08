@@ -24,7 +24,9 @@ pub fn tick(app: &mut PhotocraftApp, ctx: &egui::Context, now: Instant) {
     }
     recovery(app);
     sync_rulers(app);
-    sync_display_scale(app, ctx);
+    if !app.host.own_display_scale {
+        sync_display_scale(app, ctx);
+    }
     sync_appearance(app, ctx);
     crate::theme::set_ui_font_size(ctx, app.session.prefs().interface.ui_font_size);
     presets_store(app);

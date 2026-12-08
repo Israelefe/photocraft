@@ -395,6 +395,12 @@ pub fn menu_rows(app: &PhotocraftApp) -> Vec<Row> {
     let background = app.session.active().is_none_or(|st| st.doc.background().is_some());
     let other = if background { "layer.new.backgroundFromLayer" } else { "layer.new.layerFromBackground" };
     rows.retain(|r| r.command.id != other);
+    if !app.host.blocked_commands.is_empty() || !app.host.blocked_prefixes.is_empty() {
+        rows.retain(|r| !app.host.is_command_blocked(&r.command.id));
+    }
+    if !app.host.hidden_panels.is_empty() {
+        rows.retain(|r| r.command.id.strip_prefix("window.panel.").is_none_or(|p| !app.host.is_panel_hidden(p)));
+    }
     let prefs = app.session.prefs();
     let hidden = prefs.menus.hidden.iter().filter(|id| photocraft_engine::prefs::MenuCustomization::hideable(id)).cloned();
     let colors = if prefs.interface.show_menu_colors {
@@ -530,16 +536,18 @@ fn build(app: &PhotocraftApp) -> Built {
     // The labels of the two menus come from the language the rest of the model uses.
     let i18n = crate::i18n::framework_i18n();
     let words = Words::from_i18n(i18n.clone(), i18n.from_code(lang.code()).unwrap_or_else(|| i18n.system_lang()));
-    let themes = crate::prefs_ui::theme_menu(app);
-    put_in_window(&mut bar, with_english(themes.submenu(&words.set::<ThemeLabels>()), &themes.submenu(&Words::english().set::<ThemeLabels>())));
-    // Production shows Language only in the macOS app menu.
-    let pref = &app.session.prefs().interface.language;
-    let choice = if pref == "auto" { LanguageChoice::Automatic } else { LanguageChoice::Code(pref.clone()) };
-    let language = LanguageMenu::from_i18n(i18n, choice).submenu(&words.set::<LanguageLabels>()).platforms(Platforms::MAC);
-    put_in_window(&mut bar, language);
+    if !app.host.embedded {
+        let themes = crate::prefs_ui::theme_menu(app);
+        put_in_window(&mut bar, with_english(themes.submenu(&words.set::<ThemeLabels>()), &themes.submenu(&Words::english().set::<ThemeLabels>())));
+        // Production shows Language only in the macOS app menu.
+        let pref = &app.session.prefs().interface.language;
+        let choice = if pref == "auto" { LanguageChoice::Automatic } else { LanguageChoice::Code(pref.clone()) };
+        let language = LanguageMenu::from_i18n(i18n, choice).submenu(&words.set::<LanguageLabels>()).platforms(Platforms::MAC);
+        put_in_window(&mut bar, language);
+    }
     let label = |s: &'static str| crate::i18n::tr(lang, s).to_string();
     let keys = |chord: &Chord| craft::ui::runtime::commands::holder(app.ctx(), chord);
-    let options = LayoutOptions::new(crate::native_menu::APP_NAME).label(&label).keys(&keys);
+    let options = LayoutOptions::new(app.host.app_name).label(&label).keys(&keys);
     let align_to_selection = app.session.active().and_then(|state| state.doc.selection.as_ref()).is_some_and(|mask| !mask.content_bounds().is_empty());
     translate_titles(&mut bar, lang, align_to_selection);
     let laid = layout(&bar, target(app.ctx()), &options).bar;

@@ -20,9 +20,6 @@ pub(crate) struct AlertOnce {
 
 struct ResetWarningDialogs;
 
-/// The title every alert of the app carries.
-const TITLE: &str = "PhotoCraft";
-
 /// Shows `alert` on the host. One alert is open at a time, and the same message opened again while it
 /// is up adds nothing: the open alert's id comes back.
 pub fn show(app: &mut PhotocraftApp, alert: Alert<'static>) -> DialogId {
@@ -39,7 +36,8 @@ pub fn show(app: &mut PhotocraftApp, alert: Alert<'static>) -> DialogId {
 
 /// An alert titled "PhotoCraft" with `message` and OK; see [`show`] for the one-per-message rule.
 pub fn alert(app: &mut PhotocraftApp, message: impl Into<String>) -> DialogId {
-    show(app, Alert::new(TITLE, message.into()))
+    let title = app.host.app_name;
+    show(app, Alert::new(title, message.into()))
 }
 
 /// `message` with OK and "Don't show again", as the reference shows for warnings such as the
@@ -50,8 +48,11 @@ pub fn alert_once(app: &mut PhotocraftApp, message: impl Into<String>, pref: &'s
     if dismissed(app, pref) {
         return None;
     }
-    let prompt =
-        StandardPrompt::custom(message.into()).title(TITLE).button(PromptChoice::Proceed, tl!("OK").to_owned()).dont_show_again().tag(AlertOnce { pref });
+    let prompt = StandardPrompt::custom(message.into())
+        .title(app.host.app_name)
+        .button(PromptChoice::Proceed, tl!("OK").to_owned())
+        .dont_show_again()
+        .tag(AlertOnce { pref });
     open_prompt(app, prompt).ok().or_else(|| prompt_tagged::<AlertOnce>(app))
 }
 
@@ -64,7 +65,7 @@ pub fn alert_once_continue(app: &mut PhotocraftApp, message: impl Into<String>, 
         return None;
     }
     let prompt = StandardPrompt::custom(message.into())
-        .title(TITLE)
+        .title(app.host.app_name)
         .button(PromptChoice::Proceed, tl!("Continue").to_owned())
         .button(PromptChoice::Cancel, tl!("Cancel").to_owned())
         .dont_show_again()
@@ -137,7 +138,7 @@ pub fn info_once(app: &mut PhotocraftApp, message: impl Into<String>, pref: &'st
         return None;
     }
     let prompt = StandardPrompt::custom(message.into())
-        .title(TITLE)
+        .title(app.host.app_name)
         .icon(IconId::new("info"))
         .button(PromptChoice::Proceed, tl!("OK").to_owned())
         .dont_show_again()

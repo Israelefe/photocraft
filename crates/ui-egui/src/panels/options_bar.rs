@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 
 use craft::behavior::{EditEvents, IconId, NumberCodec};
 use craft::ui::bars::{Bar, BarHome, BarKind, BarOutput, BarTool};
-use craft::ui::buttons::{IconButton, PopupMark, ToggleButton};
+use craft::ui::buttons::{Button, IconButton, PopupMark, ToggleButton};
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{Bind, Entry, Gap, MemoProps, MemoView, Outbox, PopupKind, Props as _, Show as _, ShowContainer as _, Trigger};
 use craft::ui::display::Divider;
@@ -114,12 +114,14 @@ pub fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
     // Systems where Share can't work don't get the button.
     let share_enabled = app.session.active().is_some();
     let mut share_clicked = false;
-    bar = bar.trailing(|ui, _| {
-        if crate::export_dialog::share_supported() {
-            share_button(ui, share_enabled, &mut share_clicked);
-        }
-        right_end(ui, searching, &workspaces, &mut ends);
-    });
+    if !app.host.hide_options_trailing {
+        bar = bar.trailing(|ui, _| {
+            if crate::export_dialog::share_supported() {
+                share_button(ui, share_enabled, &mut share_clicked);
+            }
+            right_end(ui, searching, &workspaces, &mut ends);
+        });
+    }
     // A value control of the bar takes the wheel without a click, as the Mode dropdown and the fields did.
     let shown = bar.show(ui, |ui, _| with_env(ui, |set| set.wheel = Some(WheelScope::Free), |ui| body(app, ui)));
     if share_clicked && let Err(e) = crate::menus::invoke(app, ui.ctx(), "file.export.shareJpg", json!({})) {
@@ -283,6 +285,8 @@ fn body(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
 /// Every input of the bar's lead: the Home button's state and the active tool.
 #[derive(MemoProps)]
 struct LeadProps<'a> {
+    embedded: bool,
+    show_home: bool,
     home_on: bool,
     home_enabled: bool,
     tool: Tool,
@@ -306,6 +310,8 @@ fn lead(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
     let on = app.ui.chrome.shows_home(documents, auto);
     let mut sent = Vec::new();
     let props = LeadProps {
+        embedded: app.host.embedded,
+        show_home: !app.host.hide_home_button,
         home_on: on,
         // Escape can reveal an empty workspace even while auto-show remains on.
         home_enabled: documents > 0 || !on,
@@ -330,15 +336,37 @@ fn lead(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
 /// line, so without the row they would stand at the top of the view, the small arrow above the icon's middle (#17946).
 fn lead_view(props: &mut LeadProps<'_>, ui: &mut egui::Ui) {
     let _ = Row::new().gap(Gap::Item).show(ui, |ui, _| {
-        let home = BarHome::new(tl!("Home").to_owned(), Bind::given(props.home_on)).enabled(props.home_enabled).show(ui);
-        if home.events.value().is_some() {
-            props.out.send(LeadEvent::Home);
+        if props.show_home {
+            let home = BarHome::new(tl!("Home").to_owned(), Bind::given(props.home_on)).enabled(props.home_enabled).show(ui);
+            if home.events.value().is_some() {
+                props.out.send(LeadEvent::Home);
+            }
         }
-        let tool = BarTool::new(icons::tool_icon(props.tool), tl!(props.tool.label()).to_owned()).enabled(!props.warping).show(ui);
-        // Photoshop: right-click the tool icon for Reset Tool / Reset All Tools.
         let rows = [Entry::new(Reset::Tool, tl!("Reset Tool").to_owned()), Entry::new(Reset::All, tl!("Reset All Tools").to_owned())];
-        if let Some(reset) = Menu::context(tl!("Tool").to_owned(), &tool.response).pick(ui, &rows).picked {
-            props.out.send(LeadEvent::Reset(reset));
+        if props.embedded {
+            let label = tl!(props.tool.label()).to_owned();
+            let pill = Button::new(label)
+                .variant(craft::theme::Variant::SECONDARY)
+                .icon(icons::tool_icon(props.tool))
+                .trailing_icon(IconId::new("chevron_down"))
+                .popup(PopupKind::Menu)
+                .enabled(!props.warping)
+                .show(ui);
+            let picked = Menu::new(tl!("Tool").to_owned())
+                .opened_by(&pill.response, Trigger::Press)
+                .pick(ui, &rows)
+                .picked
+                .or_else(|| Menu::context(tl!("Tool").to_owned(), &pill.response).pick(ui, &rows).picked);
+            if let Some(reset) = picked {
+                props.out.send(LeadEvent::Reset(reset));
+            }
+            Divider::vertical().show(ui);
+        } else {
+            let tool = BarTool::new(icons::tool_icon(props.tool), tl!(props.tool.label()).to_owned()).enabled(!props.warping).show(ui);
+            // Photoshop: right-click the tool icon for Reset Tool / Reset All Tools.
+            if let Some(reset) = Menu::context(tl!("Tool").to_owned(), &tool.response).pick(ui, &rows).picked {
+                props.out.send(LeadEvent::Reset(reset));
+            }
         }
     });
 }

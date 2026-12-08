@@ -228,14 +228,14 @@ fn star_points_range_alert(title: String, env: &Env) -> Alert<'static> {
 }
 
 /// The shared bar reports the clamped range, even if the value was already at the limit.
-fn bar_range_alert(kind: ShapeKind, range: RangeAlert, env: &Env) -> Alert<'static> {
+fn bar_range_alert(kind: ShapeKind, range: RangeAlert, env: &Env, app_name: &'static str) -> Alert<'static> {
     let is_geometry = match kind {
         ShapeKind::Rectangle | ShapeKind::RoundedRectangle | ShapeKind::Triangle => range.range == RADIUS_RANGE,
         ShapeKind::Line => range.range == LINE_WEIGHT_RANGE,
         ShapeKind::Polygon | ShapeKind::Star => range.whole,
         _ => false,
     };
-    if is_geometry { Alert::range(range_title(kind), &star_range(kind, range), env) } else { Alert::range(tl!("PhotoCraft"), &range, env) }
+    if is_geometry { Alert::range(range_title(kind), &star_range(kind, range), env) } else { Alert::range(tl!(app_name), &range, env) }
 }
 
 /// The title of the alert for a geometry field typed outside its range.
@@ -503,7 +503,7 @@ pub(crate) fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool
         crate::screen_picker::hold(app, ui.ctx(), ("shape-bar", which), gesture);
     }
     let alert = match out.out_of_range.or(line_size_alert) {
-        Some(range) => Some(bar_range_alert(kind, range, &Env::of(ui))),
+        Some(range) => Some(bar_range_alert(kind, range, &Env::of(ui), app.host.app_name)),
         None => star_points_alert.then(|| star_points_range_alert(range_title(kind), &Env::of(ui))),
     };
     if let Some(alert) = alert {

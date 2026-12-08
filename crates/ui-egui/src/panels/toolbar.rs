@@ -10,7 +10,7 @@ use craft::ui::layout_components::{Row, Stack};
 use craft::ui::menu::Menu;
 use craft::ui::popover::Popover;
 use craft::ui::primitives::IconSpec;
-use craft::ui::rails::{FlyoutButton, LastUsed, RailFooter, RailTool, ToolRail, ToolSlot, visible_slots};
+use craft::ui::rails::{FlyoutButton, LastUsed, RailFooter, RailTool, ToolRail, ToolSlot, ToolTips, visible_slots};
 use craft::ui::runtime::commands::{CommandRef, CommandState};
 use craft::ui::runtime::env::Label;
 use craft::ui::shell::ScreenModeButton;
@@ -312,8 +312,12 @@ fn rail<'a>(
     remembered: &'a Tracked<LastUsed<Tool>>,
     opens: Side,
     show_more: bool,
+    tips: Option<&'a dyn ToolTips<Tool>>,
 ) -> ToolRail<'a, Tool> {
-    let rail = ToolRail::new(Label::Empty, slots, current, remembered).extras(extras).opens(opens);
+    let mut rail = ToolRail::new(Label::Empty, slots, current, remembered).extras(extras).opens(opens);
+    if let Some(tips) = tips {
+        rail = rail.tips(tips);
+    }
     // Without the "…" slot the rail lays out its tool slots alone (#14622), the Extra Tools with it.
     let rail = if show_more { rail.edit_toolbar(tl!("Edit Toolbar…").to_string()) } else { rail };
     // The "…" button is drawn selected while its pseudo-tool is current (#17833).
@@ -363,17 +367,22 @@ fn footer_now(app: &mut PhotocraftApp, ui: &mut egui::Ui, columns: usize, measur
     // The buttons sit centred in the rail's columns, side by side in two columns. A two-column rail is two cells wide,
     // so the mode buttons take one row and Add or generate images the next: all three in one row would hang past the
     // panel's right edge (#16880).
+    let show_add = !app.host.hide_add_image_button;
     let row = || Row::new().fill_width().align(RowAlign::Center).gap(Gap::Tight);
     if columns > 1 {
         if show_quick_mask || show_screen_mode {
             row().show(ui, |ui, _| modes(ui, app));
         }
-        row().show(ui, |ui, _| add_image_button(app, ui, measuring));
+        if show_add {
+            row().show(ui, |ui, _| add_image_button(app, ui, measuring));
+        }
     } else {
         row().show(ui, |ui, _| {
             Stack::new().gap(Gap::Tight).show(ui, |ui, _| {
                 modes(ui, app);
-                add_image_button(app, ui, measuring);
+                if show_add {
+                    add_image_button(app, ui, measuring);
+                }
             });
         });
     }
@@ -440,7 +449,7 @@ fn measure_now(app: &mut PhotocraftApp, ui: &egui::Ui, width: f32) -> f32 {
     let current = app.ui.tool;
     let opens = FLYOUTS_OPEN;
     let (show_more, ..) = shown(app);
-    rail(&slots, &extras, &current, &remembered, opens, show_more).measure_rail(ui, width, |ui, at| footer(app, ui, at, true)).y
+    rail(&slots, &extras, &current, &remembered, opens, show_more, None).measure_rail(ui, width, |ui, at| footer(app, ui, at, true)).y
 }
 
 /// The tool palette: a `ToolRail` over the slots, with the colour chips and then the Quick Mask, Screen Mode and
@@ -457,7 +466,9 @@ pub fn toolbar(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
     let current = app.ui.tool;
     let opens = FLYOUTS_OPEN;
     let (show_more, ..) = shown(app);
-    let out = rail(&slots, &extras, &current, &remembered, opens, show_more).show_rail(ui, |ui, at| footer(app, ui, at, false));
+    let tips = app.host.tool_tips.clone();
+    let tips_ref: Option<&dyn ToolTips<Tool>> = tips.as_deref().map(|t| t as &dyn ToolTips<Tool>);
+    let out = rail(&slots, &extras, &current, &remembered, opens, show_more, tips_ref).show_rail(ui, |ui, at| footer(app, ui, at, false));
 
     if let Some(tool) = out.select {
         crate::tool_memory::select(app, tool);
